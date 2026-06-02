@@ -1,0 +1,336 @@
+# Browser Configuration
+browser:
+  default: chromium  # chromium, firefox, webkit
+  headless: false
+  devtools: false
+  slow_mo: 0  # Slow down operations by N ms
+  viewport:
+    width: 1920
+    height: 1080
+  launch_timeout: 30000
+  ignore_https_errors: true
+  javascript_enabled: true
+  accept_downloads: true
+  user_agent: null
+  extra_headers: {}
+  geolocation: null
+  permissions: []
+  color_scheme: null  # 'dark', 'light', 'no-preference'
+  timezone: null
+  locale: null
+
+# Browser-specific configurations
+chromium:
+  channel: null  # 'chrome', 'chrome-beta', 'chrome-dev', 'msedge', etc.
+  args: []
+
+firefox:
+  user_prefs: {}
+
+webkit: {}
+
+# Environment Configuration
+environment:
+  test_url: "https://example.com/"
+  wadhwani_url: "https://wadhwanibiz.ai/en/login"
+  staging_url: "https://staging.example.com"
+  prod_url: "https://prod.example.com"
+  default: "test"
+
+# Playwright Configuration
+playwright:
+  default_timeout: 30000  # 30 seconds
+  short_timeout: 5000     # 5 seconds
+  long_timeout: 60000     # 60 seconds
+  navigation_timeout: 30000
+  page_timeout: 30000
+  screenshot_on_failure: true
+  full_page_screenshots: false
+  retry_count: 3
+
+database:
+  enabled: false
+  host: "localhost"
+  port: 3306
+  username: "test_user"
+  password: "test_password"
+  database: "test_db"
+
+api:
+  base_url: "https://api.example.com"
+  timeout: 30
+  retry_count: 3
+  headers:
+    Content-Type: "application/json"
+    Accept: "application/json"
+
+logging:
+  level: "INFO"
+  format: "{time:YYYY-MM-DD HH:mm:ss} | {level} | {name}:{function}:{line} - {message}"
+  file_rotation: "10 MB"
+  retention: "7 days"
+
+# Reporting Configuration
+reporting:
+  # Basic reporting
+  allure_results_dir: "reports/allure-results"
+  html_report_dir: "reports/html"
+  screenshot_dir: "reports/screenshots"
+  traces_dir: "reports/traces"
+  videos_dir: "reports/videos"
+  database_path: "reports/test_results.db"
+
+  # Advanced reporting features
+  video_recording: false
+  video_size:
+    width: 1920
+    height: 1080
+  tracing: false
+  full_page_screenshots: false
+
+# Screenshot Configuration
+screenshot:
+  on_all_tests: true  # Take screenshots for all tests (passed and failed)
+  on_failure: true    # Take screenshots on test failure
+  quality: 90         # Image quality (1-100)
+  format: "png"       # Image format (png, jpg)
+  full_page: false    # Capture full page or viewport only
+
+  # Dashboard and analytics
+  dashboard_enabled: true
+  trend_analysis_enabled: true
+  flaky_test_detection: true
+  performance_monitoring: true
+
+  # ReportPortal integration
+  reportportal:
+    enabled: false
+    endpoint: "http://localhost:8080"
+    project: "automation_project"
+    token: ""
+
+  # Notifications
+  notifications:
+    slack:
+      enabled: false
+      webhook_url: ""
+      channel: "#automation"
+    email:
+      enabled: false
+      smtp_server: "smtp.gmail.com"
+      smtp_port: 587
+      username: ""
+      password: ""
+      recipients: []
+
+  # Report retention
+  retention_days: 30
+  auto_cleanup: true
+
+parallel_execution:
+  enabled: true
+  thread_count: 4
+  max_workers: 8
+
+test_data:
+  excel_path: "tests/test_data/TestData.xlsx"
+  csv_path: "tests/test_data/"
+  json_path: "tests/test_data/"
+
+email:
+  enabled: false
+  smtp_server: "smtp.gmail.com"
+  smtp_port: 587
+  username: "your_email@gmail.com"
+  password: "your_password"
+  recipients: ["test@example.com"]
+
+# Mobile Emulation Configuration (Playwright Native)
+mobile:
+  enabled: true
+  default_device: "Pixel 5"  # Default mobile device for emulation
+
+  # Common mobile devices (Playwright built-in)
+  devices:
+    # Android Devices
+    - name: "Pixel 5"
+      platform: "android"
+      viewport: {width: 393, height: 851}
+      user_agent: "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.91 Mobile Safari/537.36"
+      device_scale_factor: 2.75
+      is_mobile: true
+      has_touch: true
+      default_browser_type: "chromium"
+
+    - name: "Galaxy S21"
+      platform: "android"
+      viewport: {width: 360, height: 800}
+      user_agent: "Mozilla/5.0 (Linux; Android 11; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.105 Mobile Safari/537.36"
+      device_scale_factor: 3
+      is_mobile: true
+      has_touch: true
+      default_browser_type: "chromium"
+
+    - name: "Galaxy Tab S7"
+      platform: "android"
+      viewport: {width: 753, height: 1037}
+      user_agent: "Mozilla/5.0 (Linux; Android 11; SM-T870) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.105 Safari/537.36"
+      device_scale_factor: 2.25
+      is_mobile: true
+      has_touch: true
+      default_browser_type: "chromium"
+
+    # iOS Devices
+    - name: "iPhone 13"
+      platform: "ios"
+      viewport: {width: 390, height: 844}
+      user_agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1"
+      device_scale_factor: 3
+      is_mobile: true
+      has_touch: true
+      default_browser_type: "webkit"
+
+    - name: "iPhone 13 Pro Max"
+      platform: "ios"
+      viewport: {width: 428, height: 926}
+      user_agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1"
+      device_scale_factor: 3
+      is_mobile: true
+      has_touch: true
+      default_browser_type: "webkit"
+
+    - name: "iPhone 12"
+      platform: "ios"
+      viewport: {width: 390, height: 844}
+      user_agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/604.1"
+      device_scale_factor: 3
+      is_mobile: true
+      has_touch: true
+      default_browser_type: "webkit"
+
+    - name: "iPad Pro 11"
+      platform: "ios"
+      viewport: {width: 834, height: 1194}
+      user_agent: "Mozilla/5.0 (iPad; CPU OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1"
+      device_scale_factor: 2
+      is_mobile: true
+      has_touch: true
+      default_browser_type: "webkit"
+
+  # Mobile-specific settings
+  settings:
+    # Touch support
+    has_touch: true
+
+    # Geolocation (optional)
+    geolocation:
+      enabled: false
+      latitude: 37.7749
+      longitude: -122.4194
+
+    # Network conditions
+    network:
+      enabled: false
+      download_throughput: 1500000  # 1.5 Mbps (3G)
+      upload_throughput: 750000     # 750 Kbps
+      latency: 100                  # 100ms
+
+    # Permissions
+    permissions:
+      - "geolocation"
+      - "notifications"
+
+    # Device orientation
+    orientation: "portrait"  # portrait or landscape
+
+    # Color scheme preference
+    color_scheme: "light"  # light, dark, or no-preference
+
+    # Locale and timezone
+    locale: "en-US"
+    timezone_id: "America/Los_Angeles"
+
+  # Screenshot settings for mobile
+  screenshot:
+    full_page: true
+    clip: null  # {x: 0, y: 0, width: 100, height: 100}
+    omit_background: false
+
+# Hybrid Android CDP Configuration (Approach 3)
+# Combines Playwright with real Android Chrome via Chrome DevTools Protocol
+android_cdp:
+  enabled: true
+
+  # ADB Configuration
+  adb:
+    device_id: null  # Auto-detect or specify (e.g., "emulator-5554", "DEVICE123")
+    adb_path: "adb"  # Path to adb executable
+    port_forward_start: 9222  # Starting port for CDP forwarding
+    wait_for_device_timeout: 30  # Seconds to wait for device
+
+  # Chrome Configuration
+  chrome:
+    package: "com.android.chrome"
+    debugging_port: 9222  # Remote debugging port on device
+    use_existing_browser: false  # Connect to existing Chrome instance
+    clear_data_on_start: false  # Clear Chrome data before tests
+    additional_args:
+      - "--disable-fre"  # Disable first run experience
+      - "--no-default-browser-check"
+      - "--no-first-run"
+
+  # Device Configuration
+  device:
+    auto_detect: true  # Automatically detect device
+    preferred_device_type: "emulator"  # "emulator" or "physical"
+    emulator:
+      name: "test_emulator"
+      auto_start: false  # Don't auto-start emulator (manual control)
+      headless: false
+      wait_for_boot: true
+
+  # CDP Connection
+  cdp:
+    connection_timeout: 30000  # 30 seconds
+    command_timeout: 10000     # 10 seconds
+    ws_endpoint_retries: 3
+    retry_delay: 2000          # 2 seconds
+
+  # Playwright CDP Integration
+  playwright:
+    browser_type: "chromium"  # Use chromium for CDP
+    slow_mo: 0
+    default_timeout: 30000
+    navigation_timeout: 60000  # Android can be slower
+
+  # Testing Features
+  features:
+    # Real device capabilities
+    use_real_geolocation: true     # Use device's actual GPS
+    use_real_sensors: true          # Use device's sensors
+    use_device_camera: false        # Access device camera (requires permissions)
+
+    # Network features
+    network_throttling: true        # Via CDP
+    network_conditions_presets:
+      "3G": {download: 1500000, upload: 750000, latency: 100}
+      "4G": {download: 4000000, upload: 3000000, latency: 20}
+      "Slow 3G": {download: 500000, upload: 500000, latency: 400}
+
+    # Performance monitoring
+    performance_tracking: true      # Track performance metrics
+    memory_monitoring: false        # Monitor memory usage
+    cpu_profiling: false           # CPU profiling
+
+  # Screenshot and Recording
+  media:
+    screenshot_type: "viewport"  # "viewport" or "fullpage"
+    video_recording: false
+    trace_recording: false
+
+  # Debugging
+  debug:
+    verbose_logging: false
+    save_cdp_logs: false
+    log_network_traffic: false
+    log_console_messages: true

@@ -1,0 +1,438 @@
+name: Playwright Test Automation CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop, feature/* ]
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    # Run tests daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      test_environment:
+        description: 'Test Environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - production
+          - test
+      browser:
+        description: 'Browser to run tests'
+        required: true
+        default: 'chromium'
+        type: choice
+        options:
+          - chromium
+          - firefox
+          - webkit
+          - all
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '18'
+
+jobs:
+  # Code Quality Checks
+  lint-and-format:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: Cache pip dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ hashFiles('requirements*.txt') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install -r requirements-dev.txt
+
+    - name: Run black code formatter check
+      run: black --check src/ tests/
+
+    - name: Run flake8 linter
+      run: flake8 src/ tests/
+
+    - name: Run mypy type checker
+      run: mypy src/
+
+    - name: Run isort import sorter check
+      run: isort --check-only src/ tests/
+
+    - name: Run safety security check
+      run: safety check
+
+  # Unit Tests
+  unit-tests:
+    runs-on: ubuntu-latest
+    needs: lint-and-format
+    strategy:
+      matrix:
+        python-version: ['3.8', '3.9', '3.10', '3.11']
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Cache pip dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ matrix.python-version }}-${{ hashFiles('requirements*.txt') }}
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install -r requirements-dev.txt
+
+    - name: Run unit tests
+      run: |
+        pytest tests/unit/ -v --cov=src --cov-report=xml --cov-report=html
+
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        file: ./coverage.xml
+        flags: unittests
+        name: codecov-umbrella
+
+  # Playwright End-to-End Tests
+  playwright-tests:
+    runs-on: ubuntu-latest
+    needs: lint-and-format
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        test-suite: [smoke, regression, critical]
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: Cache pip dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ hashFiles('requirements*.txt') }}
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+
+    - name: Install Playwright browsers
+      run: |
+        playwright install --with-deps ${{ matrix.browser }}
+
+    - name: Create reports directory
+      run: |
+        mkdir -p reports/allure-results reports/screenshots reports/videos reports/traces logs
+
+    - name: Set test environment variables
+      run: |
+        echo "BROWSER=${{ github.event.inputs.browser || matrix.browser }}" >> $GITHUB_ENV
+        echo "TEST_ENVIRONMENT=${{ github.event.inputs.test_environment || 'staging' }}" >> $GITHUB_ENV
+        echo "HEADLESS=true" >> $GITHUB_ENV
+        echo "CI=true" >> $GITHUB_ENV
+        echo "PYTHONPATH=${GITHUB_WORKSPACE}/src" >> $GITHUB_ENV
+        echo "PLAYWRIGHT_BROWSERS_PATH=/home/runner/.cache/ms-playwright" >> $GITHUB_ENV
+
+    - name: Run Playwright E2E tests
+      run: |
+        pytest tests/test_suites/ \
+          -m ${{ matrix.test-suite }} \
+          --browser=${{ matrix.browser }} \
+          --headless \
+          -n 2 \
+          --alluredir=reports/allure-results \
+          --html=reports/playwright-report-${{ matrix.browser }}-${{ matrix.test-suite }}.html \
+          --self-contained-html \
+          --junitxml=reports/junit-${{ matrix.browser }}-${{ matrix.test-suite }}.xml \
+          --maxfail=5 \
+          --tb=short
+
+    - name: Upload test artifacts
+      if: always()
+      uses: actions/upload-artifact@v3
+      with:
+        name: test-results-${{ matrix.browser }}-${{ matrix.test-suite }}
+        path: |
+          reports/
+          logs/
+
+    - name: Upload Allure results
+      if: always()
+      uses: actions/upload-artifact@v3
+      with:
+        name: allure-results-${{ matrix.browser }}-${{ matrix.test-suite }}
+        path: reports/allure-results/
+
+  # Docker Build and Test with Playwright
+  docker-tests:
+    runs-on: ubuntu-latest
+    needs: lint-and-format
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Cache Docker layers
+      uses: actions/cache@v3
+      with:
+        path: /tmp/.buildx-cache
+        key: ${{ runner.os }}-buildx-${{ github.sha }}
+        restore-keys: |
+          ${{ runner.os }}-buildx-
+
+    - name: Build Playwright Docker image
+      run: |
+        docker build \
+          --target production \
+          --build-arg BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+          --build-arg VCS_REF=${{ github.sha }} \
+          --build-arg VERSION=${{ github.ref_name }} \
+          --cache-from type=local,src=/tmp/.buildx-cache \
+          --cache-to type=local,dest=/tmp/.buildx-cache \
+          -t playwright-automation:${{ github.sha }} \
+          .
+
+    - name: Run Playwright tests in Docker
+      run: |
+        docker run --rm \
+          -v ${{ github.workspace }}/reports:/app/reports \
+          playwright-automation:${{ github.sha }} \
+          pytest tests/test_suites/ \
+          -m smoke \
+          --browser=chromium \
+          --headless \
+          -n 2 \
+          --alluredir=reports/allure-results \
+          --maxfail=3
+
+    - name: Upload Docker test results
+      if: always()
+      uses: actions/upload-artifact@v3
+      with:
+        name: docker-test-results
+        path: reports/
+
+  # Performance Tests with Playwright
+  performance-tests:
+    runs-on: ubuntu-latest
+    needs: playwright-tests
+    if: github.event_name == 'schedule' || contains(github.event.head_commit.message, '[performance]')
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pytest-benchmark
+
+    - name: Install Playwright browsers
+      run: |
+        playwright install --with-deps chromium
+
+    - name: Run Playwright performance tests
+      env:
+        BROWSER: chromium
+        HEADLESS: true
+        CI: true
+        PYTHONPATH: ${{ github.workspace }}/src
+      run: |
+        pytest tests/performance/ \
+          --browser=chromium \
+          --benchmark-json=reports/benchmark.json \
+          --benchmark-sort=mean \
+          --alluredir=reports/allure-results \
+          --html=reports/performance-report.html \
+          --maxfail=3
+
+    - name: Upload performance results
+      if: always()
+      uses: actions/upload-artifact@v3
+      with:
+        name: performance-test-results
+        path: reports/
+
+  # Security Scan
+  security-scan:
+    runs-on: ubuntu-latest
+    needs: lint-and-format
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@master
+      with:
+        scan-type: 'fs'
+        scan-ref: '.'
+        format: 'sarif'
+        output: 'trivy-results.sarif'
+
+    - name: Upload Trivy scan results
+      uses: github/codeql-action/upload-sarif@v2
+      with:
+        sarif_file: 'trivy-results.sarif'
+
+  # Generate and Deploy Allure Report
+  allure-report:
+    runs-on: ubuntu-latest
+    needs: [playwright-tests]
+    if: always()
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Download all Allure results
+      uses: actions/download-artifact@v3
+      with:
+        path: allure-results
+
+    - name: Set up Node.js for Allure
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+
+    - name: Install Allure CLI
+      run: |
+        npm install -g allure-commandline
+
+    - name: Merge Allure results
+      run: |
+        mkdir -p merged-allure-results
+        find allure-results -name "*.json" -exec cp {} merged-allure-results/ \;
+        find allure-results -name "*.txt" -exec cp {} merged-allure-results/ \;
+        find allure-results -name "*.png" -exec cp {} merged-allure-results/ \;
+        find allure-results -name "*.mp4" -exec cp {} merged-allure-results/ \; || true
+
+    - name: Generate Allure Report
+      run: |
+        allure generate merged-allure-results --output allure-report --clean
+
+    - name: Deploy to GitHub Pages
+      if: github.ref == 'refs/heads/main'
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: allure-report
+        destination_dir: allure-report
+
+    - name: Upload combined reports
+      uses: actions/upload-artifact@v3
+      with:
+        name: combined-allure-report
+        path: allure-report/
+
+  # Slack Notification
+  notify:
+    runs-on: ubuntu-latest
+    needs: [unit-tests, playwright-tests, docker-tests]
+    if: always()
+    steps:
+    - name: Notify Slack on Success
+      if: needs.unit-tests.result == 'success' && needs.playwright-tests.result == 'success'
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        text: '✅ All Playwright tests passed! Build and tests completed successfully.'
+        webhook_url: ${{ secrets.SLACK_WEBHOOK }}
+
+    - name: Notify Slack on Failure
+      if: needs.unit-tests.result == 'failure' || needs.playwright-tests.result == 'failure'
+      uses: 8398a7/action-slack@v3
+      with:
+        status: failure
+        text: '❌ Playwright tests failed! Please check the build logs.'
+        webhook_url: ${{ secrets.SLACK_WEBHOOK }}
+
+  # Release
+  release:
+    runs-on: ubuntu-latest
+    needs: [unit-tests, playwright-tests, docker-tests, security-scan]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install bump2version
+
+    - name: Generate changelog
+      run: |
+        echo "## Changes in this release" > RELEASE_NOTES.md
+        git log --pretty=format:"- %s" $(git describe --tags --abbrev=0)..HEAD >> RELEASE_NOTES.md
+
+    - name: Create Release
+      uses: actions/create-release@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: v${{ github.run_number }}
+        release_name: Release v${{ github.run_number }}
+        body_path: RELEASE_NOTES.md
+        draft: false
+        prerelease: false
+
+    - name: Build and publish Playwright Docker image
+      env:
+        DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+        DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+      run: |
+        echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
+        docker build \
+          --target production \
+          --build-arg BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+          --build-arg VCS_REF=${{ github.sha }} \
+          --build-arg VERSION=v${{ github.run_number }} \
+          -t playwright-automation-framework:v${{ github.run_number }} \
+          .
+        docker tag playwright-automation-framework:v${{ github.run_number }} playwright-automation-framework:latest
+        docker push playwright-automation-framework:v${{ github.run_number }}
+        docker push playwright-automation-framework:latest

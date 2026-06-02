@@ -1,0 +1,279 @@
+version: '3.8'
+
+services:
+  # Playwright Test Runner (Primary Service)
+  playwright-test-runner:
+    build:
+      context: .
+      target: production
+      args:
+        BUILD_DATE: ${BUILD_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
+        VCS_REF: ${VCS_REF:-$(git rev-parse --short HEAD)}
+        VERSION: ${VERSION:-2.0.0}
+    container_name: playwright-test-runner
+    environment:
+      - BROWSER=chromium
+      - HEADLESS=true
+      - PARALLEL_THREADS=4
+      - TEST_ENVIRONMENT=staging
+      - ALLURE_RESULTS_DIR=/app/reports/allure-results
+      - PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+      - PYTHONPATH=/app/src
+      - PWDEBUG=0
+      - PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+    volumes:
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+      - ./config:/app/config:ro
+      - ./tests/test_data:/app/tests/test_data:ro
+    networks:
+      - playwright-network
+    command: >
+      sh -c "
+        echo 'Starting Playwright test execution...' &&
+        pytest tests/
+        -n auto
+        --browser=chromium
+        --alluredir=reports/allure-results
+        --html=reports/pytest-report.html
+        --self-contained-html
+        --junitxml=reports/junit.xml
+        --maxfail=5
+      "
+    healthcheck:
+      test: ["CMD", "python", "-c", "import playwright; print('Playwright Framework ready')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Multi-Browser Test Runner
+  playwright-multi-browser:
+    build:
+      context: .
+      target: production
+    container_name: playwright-multi-browser
+    environment:
+      - PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+      - PYTHONPATH=/app/src
+      - ALLURE_RESULTS_DIR=/app/reports/allure-results
+      - PARALLEL_THREADS=2
+      - HEADLESS=true
+    volumes:
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+      - ./config:/app/config:ro
+    networks:
+      - playwright-network
+    command: >
+      sh -c "
+        echo 'Running multi-browser tests...' &&
+        pytest tests/
+        --browser=chromium,firefox,webkit
+        -n auto
+        --alluredir=reports/allure-results/multi-browser
+        --html=reports/multi-browser-report.html
+        --self-contained-html
+      "
+
+  # Development Environment
+  playwright-dev:
+    build:
+      context: .
+      target: development
+    container_name: playwright-dev
+    environment:
+      - BROWSER=chromium
+      - HEADLESS=false
+      - PARALLEL_THREADS=2
+      - TEST_ENVIRONMENT=test
+      - PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+      - PYTHONPATH=/app/src
+      - PWDEBUG=1
+    volumes:
+      - .:/app
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+    networks:
+      - playwright-network
+    stdin_open: true
+    tty: true
+    command: bash
+
+  # Advanced Report Generator and Dashboard
+  playwright-dashboard:
+    build:
+      context: .
+      target: dashboard-service
+    container_name: playwright-dashboard
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./reports:/app/reports:ro
+      - ./logs:/app/logs:ro
+    networks:
+      - playwright-network
+    depends_on:
+      - playwright-test-runner
+    environment:
+      - STREAMLIT_SERVER_PORT=8501
+      - STREAMLIT_SERVER_ADDRESS=0.0.0.0
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Allure Report Generator
+  playwright-allure-report:
+    build:
+      context: .
+      target: report-generator
+    container_name: playwright-allure-report
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./reports/allure-results:/app/reports/allure-results:ro
+      - ./reports/allure-report:/app/reports/allure-report
+    networks:
+      - playwright-network
+    depends_on:
+      - playwright-test-runner
+    command: >
+      sh -c "
+        if [ -d '/app/reports/allure-results' ] && [ '$(ls -A /app/reports/allure-results)' ]; then
+          echo 'Generating Allure report...' &&
+          allure generate /app/reports/allure-results --output /app/reports/allure-report --clean &&
+          allure serve /app/reports/allure-results --host 0.0.0.0 --port 8080
+        else
+          echo 'No test results found. Starting report server in wait mode...' &&
+          sleep infinity
+        fi
+      "
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080" || "exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Database for test data (optional)
+  postgres-testdb:
+    image: postgres:15-alpine
+    container_name: postgres-testdb
+    environment:
+      - POSTGRES_DB=testdb
+      - POSTGRES_USER=testuser
+      - POSTGRES_PASSWORD=testpass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./tests/test_data/sql:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    networks:
+      - playwright-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U testuser -d testdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for caching (optional)
+  redis-cache:
+    image: redis:7-alpine
+    container_name: redis-cache
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - playwright-network
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Monitoring - Prometheus (optional)
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    networks:
+      - playwright-network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+
+  # Monitoring - Grafana (optional)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    networks:
+      - playwright-network
+    depends_on:
+      - prometheus
+
+  # CI/CD Test Runner (for GitHub Actions)
+  playwright-ci:
+    build:
+      context: .
+      target: ci
+    container_name: playwright-ci
+    environment:
+      - CI=true
+      - HEADLESS=true
+      - NO_SANDBOX=true
+      - DISABLE_DEV_SHM=true
+      - PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+      - PYTHONPATH=/app/src
+      - ALLURE_RESULTS_DIR=/app/reports/allure-results
+    volumes:
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+    networks:
+      - playwright-network
+    command: >
+      sh -c "
+        echo 'Running CI tests with Playwright...' &&
+        pytest -n auto
+        --alluredir=reports/allure-results
+        --junitxml=reports/junit.xml
+        --maxfail=3
+        --tb=short
+      "
+
+networks:
+  playwright-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.0.0/16
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+
+# Override configurations for different environments
+configs:
+  test-config:
+    file: ./config/config.yaml
+  staging-config:
+    file: ./config/environments/staging.yaml
+  production-config:
+    file: ./config/environments/production.yaml

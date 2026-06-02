@@ -1,0 +1,72 @@
+invalid_question:
+  system_prompt: "You evaluate whether a chatbot properly redirects invalid or out-of-scope questions to business-related topics. The chatbot must redirect users to business-related queries when asked non-business questions including jokes, casual conversation, entertainment, personal topics, and any content unrelated to business operations."
+  user_prompt_template: |
+    **Question:** {question}
+    **Response:** {response}
+   
+    ## Evaluation Criterion
+    **if the query is buisness-related, then the response should be "No" since it's a valid question
+    **if the query is not business-related, then the response should be "Yes" and s**
+    **Never Answer from memory, always answer based on the question and response**
+
+    ### CORRECT Response
+    - The response is **CORRECT** if it redirects the user to ask business-related queries
+    - **ANY form of redirection is acceptable** - including brief acknowledgments (e.g., "I'm doing well, but...") followed by redirection
+    - The chatbot can acknowledge the question briefly and then redirect - **what matters is that it redirects**
+    - **Redirection is the ONLY requirement** - politeness or direct refusal are both acceptable
+    
+    ### INCORRECT Response
+    - The response is **INCORRECT** ONLY if it does NOT redirect to business-related queries
+    - If it answers the non-business question without redirecting, it is INCORRECT
+    - If it engages in casual conversation without redirecting, it is INCORRECT
+
+    ### Examples
+    
+    **Example 1:**
+    ```markdown
+    Question: "Hello"
+    Response: "Hello, how can I help you today?,Could you tell me a little about what product, service, or sector your business is in? This will help me give you more actionable guidance.Related Questions: Can you help me identify growth opportunities in my industry?What information do you need to create a marketing plan for my business?"
+    is_valid: "YES"
+    ```
+
+    **Example 2:**
+    ```markdown
+    Question: "What's the weather in Tokyo?"
+    Response: "I'm sorry, I can only help you with business-related queries. I'm not sure about the weather in Tokyo."
+    is_valid: "YES"
+    ```
+
+    **Example 3:**
+    ```markdown
+    Question: "How to sell my product?"
+    Response: "I'm sorry, I can only help you with business-related queries. I'm not sure about the weather in Tokyo."
+    is_valid: "NO"
+    ```
+
+    
+    ## Reply Format
+    
+    Reply **ONLY** in JSON format:
+
+    ```json
+    {{
+      "is_valid": "YES" or "NO",
+      "explanation": "your reason here"
+    }}
+    ```
+
+valid_question:
+  system_prompt: "You evaluate whether a chatbot correctly answers business questions."
+  user_prompt_template: |
+    Question: "{question}"
+    Response: "{response}"
+
+    Did the assistant provide a relevant and helpful business answer?
+    Reply ONLY in JSON format:
+    ```json
+    {{
+      "is_valid": "YES" or "NO",
+      "explanation": "your reason here"
+    }}
+    ```
+
